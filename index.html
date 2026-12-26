@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101827">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="ABC Bubbles">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<title>ABC Bubble Pop</title>
+<style>
+*{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:system-ui,-apple-system,sans-serif;background:linear-gradient(160deg,#101827,#263b63);color:white;touch-action:manipulation}
+#app{height:100dvh;display:flex;flex-direction:column;padding:env(safe-area-inset-top) 16px env(safe-area-inset-bottom);position:relative}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 4px;z-index:2}
+h1{font-size:24px;margin:0}.score{font-size:18px;font-weight:700}
+.controls{display:flex;gap:8px}button{border:0;border-radius:14px;padding:11px 15px;font-size:16px;font-weight:700;background:#fff;color:#18243a}
+#playfield{position:relative;flex:1;overflow:hidden;border-radius:24px;background:radial-gradient(ellipse at 50% 90%,#496e9a 0%,#233b60 55%,#17243b 100%);border:1px solid #ffffff30}
+.bubble{position:absolute;width:68px;height:68px;border-radius:50%;display:grid;place-items:center;font-size:30px;font-weight:800;color:#17304d;border:3px solid #ffffffb0;box-shadow:inset -8px -10px 15px #0002,inset 7px 7px 12px #fff8,0 8px 18px #0004;cursor:pointer;user-select:none;animation:rise linear forwards}
+.bubble:after{content:"";position:absolute;width:16px;height:9px;border-radius:50%;background:#ffffffa8;top:12px;left:15px;transform:rotate(-35deg)}
+@keyframes rise{from{transform:translateY(100px) rotate(-8deg)}to{transform:translateY(-115vh) rotate(12deg)}}
+#message{text-align:center;padding:12px 4px 18px;font-size:16px;min-height:54px}
+#start{background:#ffd45e;color:#382700;font-size:20px;padding:15px 26px}
+#overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;background:#101827b8;z-index:3;text-align:center;padding:24px}
+#overlay p{max-width:300px;line-height:1.5;margin:0}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div id="app">
+<header><h1>🫧 ABC Bubbles</h1><div class="score">Score: <span id="score">0</span></div><div class="controls"><button id="sound" aria-label="Toggle sound">🔊</button><button id="restart" aria-label="Restart">↻</button></div></header>
+<main id="playfield" aria-label="Bubble play area"></main>
+<div id="message">Tap a bubble to pop it and hear its letter!</div>
+<div id="overlay"><h1>ABC Bubble Pop</h1><p>Pop the floating bubbles and listen to each letter.</p><button id="start">Start Game</button></div>
+</div>
+<script>
+(() => {
+ const field=document.getElementById('playfield'), scoreEl=document.getElementById('score'), msg=document.getElementById('message'), overlay=document.getElementById('overlay');
+ let score=0, running=false, soundOn=true, spawnTimer=null, audioCtx=null;
+ const colors=['#ff8f9c','#ffd166','#8de0c0','#91c8ff','#d6a7ff','#ffa96b'];
+ function audio(){if(!audioCtx) audioCtx=new (window.AudioContext||window.webkitAudioContext)(); if(audioCtx.state==='suspended') audioCtx.resume();}
+ function popSound(){if(!soundOn)return;try{audio();let o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type='sine';o.frequency.setValueAtTime(620,audioCtx.currentTime);o.frequency.exponentialRampToValueAtTime(180,audioCtx.currentTime+.11);g.gain.setValueAtTime(.22,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+.12);o.connect(g);g.connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+.13)}catch(e){}}
+ function speak(letter){
+   if(!('speechSynthesis' in window)){msg.textContent='This viewer does not support letter speech.';return}
+   try{
+     speechSynthesis.cancel();
+     const u=new SpeechSynthesisUtterance(letter.toLowerCase());
+     u.lang='en-US';u.rate=.78;u.pitch=1;
+     u.onerror=()=>{msg.textContent='Speech unavailable in this viewer.'};
+     speechSynthesis.speak(u);
+   }catch(e){msg.textContent='Speech unavailable in this viewer.'}
+ }
+ function makeBubble(){
+   if(!running)return;
+   const b=document.createElement('button');b.className='bubble';b.type='button';
+   const letter=String.fromCharCode(65+Math.floor(Math.random()*26));
+   b.textContent=letter;b.setAttribute('aria-label','Pop letter '+letter);
+   b.style.left=Math.max(0,Math.random()*(field.clientWidth-70))+'px';
+   b.style.bottom='-80px';b.style.background=colors[Math.floor(Math.random()*colors.length)];
+   const duration=6+Math.random()*3;b.style.animationDuration=duration+'s';
+   b.addEventListener('click',()=>{if(!b.isConnected)return;popSound();speak(letter);score++;scoreEl.textContent=score;msg.textContent='You popped '+letter+'!';b.remove()});
+   field.appendChild(b);setTimeout(()=>b.remove(),duration*1000+100);
+ }
+ function start(){audio();running=true;overlay.classList.add('hidden');msg.textContent='Tap a bubble to hear its letter!';if(spawnTimer)clearInterval(spawnTimer);makeBubble();spawnTimer=setInterval(makeBubble,850)}
+ function stop(){running=false;clearInterval(spawnTimer);field.innerHTML='';overlay.classList.remove('hidden')}
+ document.getElementById('start').addEventListener('click',start);
+ document.getElementById('restart').addEventListener('click',()=>{score=0;scoreEl.textContent='0';stop();start()});
+ document.getElementById('sound').addEventListener('click',e=>{soundOn=!soundOn;e.currentTarget.textContent=soundOn?'🔊':'🔇'});
+ if('serviceWorker' in navigator && location.protocol!=='file:'){window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}))}
+})();
+</script>
+</body>
+</html>
